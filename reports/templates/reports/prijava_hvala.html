@@ -1,0 +1,9 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<div class="card" style="max-width:480px;margin:40px auto;text-align:center;">
+  <div class="brand-mark" style="margin:0 auto 14px;"></div>
+  <h2 style="margin:0 0 8px;">Prijava oddana</h2>
+  <p class="subtitle">Napaka za <b>{{ equipment.name }}</b> ({{ equipment.room.name|default:"brez sobe" }}) je zabeležena{% if service %} in vidna službi {{ service.name }}{% endif %} na nadzorni plošči.</p>
+  <a class="btn ghost" href="{% url 'home' %}">Nazaj na začetek</a>
+</div>
+{% endblock %}

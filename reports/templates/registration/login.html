@@ -1,0 +1,20 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<div class="card" style="max-width:380px;margin:40px auto;">
+  <p class="kicker">ZA PRISTOJNE SLUŽBE</p>
+  <h2 style="margin:6px 0 16px;">Prijava osebja</h2>
+  <form method="post">
+    {% csrf_token %}
+    {% for field in form %}
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {% for error in field.errors %}<p class="small-note" style="color:var(--alert);">{{ error }}</p>{% endfor %}
+    {% endfor %}
+    {% if form.non_field_errors %}
+      <p class="small-note" style="color:var(--alert);">{{ form.non_field_errors }}</p>
+    {% endif %}
+    <button type="submit" class="btn alert" style="margin-top:16px;">Prijava</button>
+  </form>
+  <p class="small-note">Dostop do nadzorne plošče in upravljanja opreme imajo samo uporabniki z oznako "osebje" (staff). Ustvari jih prek <code>python manage.py createsuperuser</code> ali Django administracije.</p>
+</div>
+{% endblock %}

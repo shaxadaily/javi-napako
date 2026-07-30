@@ -1,0 +1,90 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<p class="eyebrow">Za pristojne službe</p>
+<h1 class="h-title">Oprema in nalepke</h1>
+<p class="lead">Dodaj nov kos opreme in ga poveži s sobo — nalepka z QR kodo se pripravi samodejno pri vsakem kosu opreme spodaj, pripravljena za tisk.</p>
+
+{% if not has_rooms %}
+<div class="card no-print" style="margin-bottom:24px;border-color:var(--amber);">
+  <p class="kicker" style="color:var(--amber);">POZOR</p>
+  <p style="margin:6px 0 12px;">Še ni nobene sobe. Najprej ustvari nadstropje in sobe v <a href="{% url 'nadstropja' %}" style="text-decoration:underline;">konstruktorju nadstropij</a>, šele nato lahko opremo povežeš s pravo sobo.</p>
+</div>
+{% endif %}
+
+<div class="grid2 no-print">
+  <div class="card">
+    <p class="kicker">DODAJ OPREMO</p>
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+        {{ field }}
+        {% for error in field.errors %}<p class="small-note" style="color:var(--alert);">{{ error }}</p>{% endfor %}
+      {% endfor %}
+      <button type="submit" class="btn alert" style="margin-top:14px;">Dodaj opremo</button>
+    </form>
+  </div>
+  <div class="card">
+    <p class="kicker">NASVET</p>
+    <p class="subtitle" style="margin-top:8px;">Vsaka oznaka (npr. <span class="tag-id">P02-PROJ</span>) mora biti enolična — uporabljena je v URL-ju QR kode na nalepki. Kategorija določa, katera služba je pristojna za ta kos opreme — to vidi osebje na nadzorni plošči (uredi kategorije v <a href="/admin/reports/category/" style="text-decoration:underline;">administraciji</a>).</p>
+  </div>
+</div>
+
+<div style="margin-top:36px;">
+  <div class="flex-between no-print">
+    <h2 style="font-size:19px;margin:0;">Seznam opreme in nalepke ({{ equipment|length }})</h2>
+    <div style="display:flex;gap:8px;">
+      <a class="btn small ghost" href="?sort=soba" style="{% if sort == 'soba' %}border-color:var(--ink);color:var(--ink);{% endif %}">Po sobah</a>
+      <a class="btn small ghost" href="?sort=novo" style="{% if sort == 'novo' %}border-color:var(--ink);color:var(--ink);{% endif %}">Nazadnje dodano</a>
+      <button class="btn small ghost" onclick="window.print()">Natisni nalepke</button>
+    </div>
+  </div>
+
+  {% if sort == 'novo' %}
+  <div class="sheet" style="margin-top:14px;">
+    {% for eq in equipment %}
+    <div class="print-tag">
+      <img src="{{ eq.qr }}" alt="Nalepka JAVI NAPAKO za {{ eq.name }}, oznaka {{ eq.code }}">
+      <p class="small-note no-print" style="margin-top:2px;">dodano {{ eq.created_at|date:"d.m.Y H:i" }} · <span class="pill {% if eq.has_open_report %}odprto{% else %}reseno{% endif %}">{% if eq.has_open_report %}napaka{% else %}v redu{% endif %}</span></p>
+      <div class="no-print" style="display:flex;gap:6px;justify-content:center;margin-top:8px;">
+        <a class="btn ghost small" href="{{ eq.qr }}" download="{{ eq.code }}-nalepka.png">Prenesi nalepko</a>
+        <form method="post" action="{% url 'oprema_izbrisi' eq.pk %}" onsubmit="return confirm('Izbrišem {{ eq.name }}?');">
+          {% csrf_token %}
+          <button type="submit" class="btn ghost small">Izbriši</button>
+        </form>
+      </div>
+    </div>
+    {% empty %}
+    <div class="empty">Ni registrirane opreme.</div>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  {% regroup equipment by room as room_list %}
+  <div style="margin-top:14px;display:flex;flex-direction:column;gap:20px;">
+    {% for group in room_list %}
+    <div>
+      <p class="kicker">{{ group.grouper.name|default:"BREZ SOBE" }}{% if group.grouper.floor %} · {{ group.grouper.floor.name }}{% endif %}</p>
+      <div class="sheet" style="margin-top:8px;">
+        {% for eq in group.list %}
+        <div class="print-tag">
+          <img src="{{ eq.qr }}" alt="Nalepka JAVI NAPAKO za {{ eq.name }}, oznaka {{ eq.code }}">
+          <p class="small-note no-print" style="margin-top:2px;">dodano {{ eq.created_at|date:"d.m.Y H:i" }} · <span class="pill {% if eq.has_open_report %}odprto{% else %}reseno{% endif %}">{% if eq.has_open_report %}napaka{% else %}v redu{% endif %}</span></p>
+          <div class="no-print" style="display:flex;gap:6px;justify-content:center;margin-top:8px;">
+            <a class="btn ghost small" href="{{ eq.qr }}" download="{{ eq.code }}-nalepka.png">Prenesi nalepko</a>
+            <form method="post" action="{% url 'oprema_izbrisi' eq.pk %}" onsubmit="return confirm('Izbrišem {{ eq.name }}?');">
+              {% csrf_token %}
+              <button type="submit" class="btn ghost small">Izbriši</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% empty %}
+    <div class="empty">Ni registrirane opreme.</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

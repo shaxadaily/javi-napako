@@ -1,0 +1,119 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<p class="eyebrow">Za pristojne službe</p>
+<h1 class="h-title">Nadzorna plošča</h1>
+
+{% if not floors %}
+<div class="card empty">
+  <p>Zemljevida še ni. Najprej ustvari nadstropje in nariši sobe.</p>
+  <a class="btn alert" style="margin-top:12px;" href="{% url 'nadstropja' %}">Odpri konstruktor nadstropij →</a>
+</div>
+{% else %}
+
+<p class="lead">Ena pika = ena soba. Rdeča pika s številko pomeni odprte prijave v tej sobi; zelena pomeni, da je vse v redu. Klikni sobo za seznam opreme.</p>
+
+<div class="tabs" style="border-bottom:1px solid var(--line);margin-bottom:16px;padding:0;">
+  {% for f in floors %}
+  <a class="tab {% if f.id == active_floor.id %}active{% endif %}" href="{% url 'nadzorna_plosca_nadstropje' f.id %}">{{ f.name }}</a>
+  {% endfor %}
+</div>
+
+<div class="maplegend">
+  <span><i class="dot red"></i>ima odprto prijavo</span>
+  <span><i class="dot green"></i>vse v redu</span>
+  <span class="small-note" style="margin-left:auto;">{{ open_reports_total }} odprtih skupno · {{ resolved_count }} rešenih skupaj</span>
+</div>
+
+<div class="mapwrap">
+  <svg viewBox="0 0 900 460" width="100%" style="display:block;background:#fff;">
+    <rect x="10" y="10" width="880" height="440" fill="none" stroke="var(--line)" stroke-width="1"/>
+    {% for room in rooms %}
+    <rect x="{{ room.pos_x }}" y="{{ room.pos_y }}" width="{{ room.width }}" height="{{ room.height }}" fill="#FAFAF7" stroke="var(--line)"/>
+    <text x="{{ room.pos_x|add:8 }}" y="{{ room.pos_y|add:18 }}" font-family="IBM Plex Mono, monospace" font-size="12" fill="#8A9498">{{ room.name }}</text>
+    <a href="#soba-{{ room.name|slugify }}">
+      <g class="pin" transform="translate({{ room.center_x }},{{ room.center_y }})">
+        <circle class="ring" r="14" stroke="{% if room.open_count %}var(--alert){% else %}var(--good){% endif %}"></circle>
+        <circle r="6" fill="{% if room.open_count %}var(--alert){% else %}var(--good){% endif %}"></circle>
+        {% if room.open_count %}
+        <circle cx="12" cy="-12" r="9" fill="var(--alert)"></circle>
+        <text x="12" y="-9" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" font-weight="600" fill="#fff">{{ room.open_count }}</text>
+        {% endif %}
+      </g>
+    </a>
+    {% endfor %}
+  </svg>
+</div>
+
+<div style="margin-top:32px;">
+  <div class="flex-between">
+    <h2 style="font-size:19px;margin:0;">Oprema po sobah — {{ active_floor.name }}</h2>
+    <input type="text" id="roomSearch" placeholder="Filtriraj po imenu, oznaki, sobi …" style="max-width:280px;" oninput="filterRooms(this.value)">
+  </div>
+
+  <div id="roomAccordion">
+    {% regroup equipment by room as room_list %}
+    {% for group in room_list %}
+    <div class="card room-block" id="soba-{{ group.grouper.name|default:"brez-sobe"|slugify }}" style="margin-top:14px;">
+      <details>
+        <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;">
+          <span><b>{{ group.grouper.name|default:"Brez sobe" }}</b> <span class="small-note">({{ group.list|length }} kosov opreme)</span></span>
+        </summary>
+        <div class="reportlist" style="margin-top:12px;">
+          {% for eq in group.list %}
+          <div class="reportcard equip-row" data-search="{{ eq.name|lower }} {{ eq.code|lower }} {{ eq.room.name|lower }}">
+            <div class="top">
+              <div>
+                <b>{{ eq.name }}</b>
+                <div class="small-note"><span class="tag-id">{{ eq.code }}</span>{% if eq.category %} · {{ eq.category.name }}{% endif %}</div>
+              </div>
+              <span class="pill {% if eq.has_open_report %}odprto{% else %}reseno{% endif %}">{% if eq.has_open_report %}napaka{% else %}v redu{% endif %}</span>
+            </div>
+            {% for rprt in eq.reports.all %}
+              {% if rprt.status == 'odprto' %}
+              <div style="border-top:1px dashed var(--line);margin-top:10px;padding-top:10px;">
+                <p class="desc">{{ rprt.description }}</p>
+                {% if rprt.photo %}<a href="{{ rprt.photo.url }}" target="_blank"><img src="{{ rprt.photo.url }}" alt="Fotografija napake" style="max-width:160px;border-radius:6px;margin:4px 0 8px;display:block;"></a>{% endif %}
+                <div class="foot"><span>{{ rprt.created_at|date:"d.m.Y H:i" }}{% if rprt.contact_email %} · prijavil: {{ rprt.contact_email }}{% endif %}</span></div>
+                <div class="actions">
+                  <form method="post" action="{% url 'resi_prijavo' rprt.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn small">Označi kot rešeno</button>
+                  </form>
+                </div>
+              </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+    </div>
+    {% empty %}
+    <div class="empty">Ni registrirane opreme v tem nadstropju.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<style>
+details > summary::-webkit-details-marker{display:none;}
+details > summary::before{content:"▸ ";color:var(--steel-light);}
+details[open] > summary::before{content:"▾ ";}
+</style>
+<script>
+function filterRooms(query){
+  var q = query.trim().toLowerCase();
+  document.querySelectorAll('.room-block').forEach(function(block){
+    var rows = block.querySelectorAll('.equip-row');
+    var anyVisible = false;
+    rows.forEach(function(row){
+      var match = !q || row.getAttribute('data-search').indexOf(q) !== -1;
+      row.style.display = match ? '' : 'none';
+      if(match) anyVisible = true;
+    });
+    block.style.display = anyVisible ? '' : 'none';
+    if(q && anyVisible){ block.querySelector('details').open = true; }
+  });
+}
+</script>
+{% endif %}
+{% endblock %}

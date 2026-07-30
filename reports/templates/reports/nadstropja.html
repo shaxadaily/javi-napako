@@ -1,0 +1,46 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<p class="eyebrow">Konstruktor · za pristojne službe</p>
+<h1 class="h-title">Nadstropja</h1>
+<p class="lead">Vsako nadstropje ima svoj zemljevid s sobami. Ustvari nadstropje, nato v njem nariši sobe.</p>
+
+<div class="grid2">
+  <div class="card">
+    <p class="kicker">DODAJ NADSTROPJE</p>
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<p class="small-note" style="color:var(--alert);">{{ error }}</p>{% endfor %}
+      {% endfor %}
+      <button type="submit" class="btn alert" style="margin-top:14px;">Dodaj nadstropje</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <p class="kicker">OBSTOJEČA NADSTROPJA ({{ floors|length }})</p>
+    {% if floors %}
+    <div class="searchlist">
+      {% for f in floors %}
+      <div class="searchrow" style="cursor:default;">
+        <div>
+          <b>{{ f.name }}</b>
+          <div class="meta">{{ f.rooms.count }} sob · vrstni red {{ f.order }}</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <a class="btn ghost small" href="{% url 'sobe_konstruktor' f.id %}">Uredi sobe</a>
+          <form method="post" action="{% url 'nadstropje_izbrisi' f.id %}" onsubmit="return confirm('Izbrišem nadstropje {{ f.name }} in vse njegove sobe?');">
+            {% csrf_token %}
+            <button type="submit" class="btn ghost small">Izbriši</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">Ni še nobenega nadstropja. Dodaj prvega levo.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

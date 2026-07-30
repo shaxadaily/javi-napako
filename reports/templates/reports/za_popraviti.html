@@ -1,0 +1,66 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<p class="eyebrow">Za pristojne službe</p>
+<h1 class="h-title">Za popraviti</h1>
+<p class="lead">Vsa oprema z odprto prijavo, ne glede na nadstropje ali sobo. Če ima kos opreme več prijav, so vse zbrane v istem razdelku. Najprej tisti, ki čakajo najdlje.</p>
+
+<div class="flex-between">
+  <span class="small-note" style="margin-top:0;">{{ equipment_list|length }} kosov opreme čaka na popravilo</span>
+  <input type="text" id="fixSearch" placeholder="Filtriraj po imenu, oznaki, sobi, službi …" style="max-width:300px;" oninput="filterFixList(this.value)">
+</div>
+
+<div class="reportlist" id="fixList">
+  {% for eq in equipment_list %}
+  <div class="reportcard fix-row" data-search="{{ eq.name|lower }} {{ eq.code|lower }} {{ eq.room.name|lower }} {{ eq.category.name|lower }} {{ eq.category.service.name|lower }}">
+    <div class="top">
+      <div>
+        <b>{{ eq.name }}</b>
+        <div class="small-note">
+          <span class="tag-id">{{ eq.code }}</span>
+          {% if eq.room %} · {{ eq.room.name }} ({{ eq.room.floor.name }}){% endif %}
+          {% if eq.category %} · {{ eq.category.name }}{% endif %}
+          {% if eq.category.service %} · čaka: {{ eq.category.service.name }}{% endif %}
+        </div>
+      </div>
+      <span class="pill odprto">odprtih prijav: {{ eq.open_reports_list|length }}</span>
+    </div>
+
+    <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">
+      {% for r in eq.open_reports_list %}
+      <div style="border-top:1px dashed var(--line);padding-top:10px;">
+        <p class="desc" style="margin:0 0 4px;">{{ r.description }}</p>
+        {% if r.photo %}<a href="{{ r.photo.url }}" target="_blank"><img src="{{ r.photo.url }}" alt="Fotografija napake" style="max-width:160px;border-radius:6px;margin:4px 0 8px;display:block;"></a>{% endif %}
+        <div class="foot">
+          <span>prijavljeno {{ r.created_at|date:"d.m.Y H:i" }} · čaka {{ r.created_at|timesince }}{% if r.contact_email %} · prijavil: {{ r.contact_email }}{% endif %}</span>
+        </div>
+        <div class="actions">
+          <form method="post" action="{% url 'resi_prijavo' r.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn small">Označi kot rešeno</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="actions" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px;">
+      {% if eq.room %}
+      <a class="btn ghost small" href="{% url 'nadzorna_plosca_nadstropje' eq.room.floor_id %}#soba-{{ eq.room.name|slugify }}">Poglej na zemljevidu</a>
+      {% endif %}
+    </div>
+  </div>
+  {% empty %}
+  <div class="empty">Trenutno ni opreme, ki bi potrebovala popravilo. Vse deluje. 🎉</div>
+  {% endfor %}
+</div>
+
+<script>
+function filterFixList(query){
+  var q = query.trim().toLowerCase();
+  document.querySelectorAll('.fix-row').forEach(function(row){
+    var match = !q || row.getAttribute('data-search').indexOf(q) !== -1;
+    row.style.display = match ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

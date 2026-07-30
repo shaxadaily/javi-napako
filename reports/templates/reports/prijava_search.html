@@ -1,0 +1,29 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<p class="eyebrow">Korak 1 / 2</p>
+<h1 class="h-title">Za katero opremo gre?</h1>
+<p class="lead">Če si prišel sem preko QR nalepke, bi moral biti kos opreme že izbran. Sicer ga poišči spodaj po imenu, prostoru ali kategoriji.</p>
+
+<div class="card">
+  <form method="get">
+    <label for="search">Iskanje</label>
+    <input type="text" id="search" name="q" value="{{ query }}" placeholder="npr. projektor, P02, klima …" autofocus>
+    <button type="submit" class="btn small" style="margin-top:10px;">Išči</button>
+  </form>
+
+  <div class="searchlist">
+    {% for eq in results %}
+    <a class="searchrow" href="{% url 'prijava_oprema' eq.code %}">
+      <div><b>{{ eq.name }}</b><div class="meta">{{ eq.room.name|default:"brez sobe" }}{% if eq.category %} · {{ eq.category.name }}{% endif %}</div></div>
+      <div class="id">{{ eq.code }}</div>
+    </a>
+    {% empty %}
+      {% if query %}
+        <div class="empty">Ni zadetkov za "{{ query }}".</div>
+      {% else %}
+        <div class="empty">Vnesi iskalni niz zgoraj, da poiščeš opremo.</div>
+      {% endif %}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

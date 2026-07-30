@@ -1,0 +1,41 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<p class="eyebrow">Korak 2 / 2</p>
+<h1 class="h-title">Prijava napake</h1>
+<div class="grid2">
+  <div class="card">
+    <p class="kicker">IZBRANA OPREMA</p>
+    <h3 style="margin:6px 0 2px;">{{ equipment.name }}</h3>
+    <p class="small-note">{{ equipment.room.name|default:"brez sobe" }} · <span class="tag-id">{{ equipment.code }}</span> · pristojna služba: {% if service %}{{ service.name }}{% else %}ni določena{% endif %}</p>
+    <a href="{% url 'prijava_search' %}" class="small-note" style="text-decoration:underline;display:inline-block;margin-top:6px;">Ni prava oprema? Izberi drugo</a>
+
+    {% if open_reports %}
+    <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);">
+      <p class="kicker">ŽE PRIJAVLJENO</p>
+      {% for r in open_reports %}
+      <div class="reportcard" style="margin-top:8px;">
+        <span class="pill odprto">odprto</span>
+        <p class="desc">{{ r.description }}</p>
+        {% if r.photo %}<img src="{{ r.photo.url }}" alt="Fotografija napake" style="max-width:100%;border-radius:6px;margin-top:8px;display:block;">{% endif %}
+        <div class="foot"><span>{{ r.created_at|date:"d.m.Y H:i" }}</span></div>
+      </div>
+      {% endfor %}
+      <p class="small-note">Napako lahko vseeno prijaviš znova, če gre za nov ali drugačen problem.</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      {% for field in form %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+        {{ field }}
+        {% for error in field.errors %}<p class="small-note" style="color:var(--alert);">{{ error }}</p>{% endfor %}
+      {% endfor %}
+      <button type="submit" class="btn alert" style="margin-top:16px;">Oddaj prijavo</button>
+    </form>
+    <p class="small-note">Prijava bo vidna na zemljevidu pristojne službe{% if service %} ({{ service.name }}){% endif %}.</p>
+  </div>
+</div>
+{% endblock %}

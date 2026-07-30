@@ -1,0 +1,53 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}Javi napako — FRI{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'reports/css/style.css' %}">
+</head>
+<body>
+<div class="navwrap">
+  <nav class="nav">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">Javi napako<small>FRI · prijava okvar opreme</small></div>
+    </div>
+    <div class="tabs">
+      <a class="tab {% if active == 'home' %}active{% endif %}" href="{% url 'home' %}"><span class="n">01</span>Domov</a>
+      <a class="tab {% if active == 'prijava' %}active{% endif %}" href="{% url 'prijava_search' %}"><span class="n">02</span>Prijavi napako</a>
+      {% if user.is_staff %}
+      <a class="tab {% if active == 'dashboard' %}active{% endif %}" href="{% url 'nadzorna_plosca' %}"><span class="n">03</span>Nadzorna plošča</a>
+      <a class="tab {% if active == 'za_popraviti' %}active{% endif %}" href="{% url 'za_popraviti' %}"><span class="n">04</span>Za popraviti</a>
+      <a class="tab {% if active == 'oprema' %}active{% endif %}" href="{% url 'oprema_seznam' %}"><span class="n">05</span>Oprema in nalepke</a>
+      <a class="tab {% if active == 'nadstropja' %}active{% endif %}" href="{% url 'nadstropja' %}"><span class="n">06</span>Nadstropja in sobe</a>
+      {% endif %}
+    </div>
+<div class="navright"  style="margin-left:auto; margin-right:-150px; padding:14px 0; display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--steel); white-space:nowrap;">
+    {% if user.is_authenticated %}
+        <span>{{ user.username }}</span>
+        <span>·</span>
+        <form action="{% url 'logout' %}" method="post">
+            {% csrf_token %}
+            <button type="submit">Odjava</button>
+        </form>
+    {% else %}
+        <a href="{% url 'login' %}">Prijava osebja</a>
+    {% endif %}
+</div>
+  </nav>
+</div>
+
+<main>
+  {% if messages %}
+  <ul class="messages">
+    {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

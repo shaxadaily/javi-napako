@@ -1,0 +1,242 @@
+{% extends "reports/base.html" %}
+{% block content %}
+<p class="eyebrow">Konstruktor · za pristojne službe</p>
+<h1 class="h-title">Sobe — {{ floor.name }}</h1>
+<p class="lead">Klikni in povleci po zemljevidu, da narišeš novo sobo, nato ji daj ime in shrani.</p>
+
+<div class="tabs" style="border-bottom:1px solid var(--line);margin-bottom:20px;padding:0;">
+  {% for f in floors %}
+  <a class="tab {% if f.id == floor.id %}active{% endif %}" href="{% url 'sobe_konstruktor' f.id %}">{{ f.name }}</a>
+  {% endfor %}
+  <a class="tab" href="{% url 'nadstropja' %}">+ upravljaj nadstropja</a>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <p class="kicker">NOVA SOBA</p>
+    <form method="post" id="room-form">
+      {% csrf_token %}
+      <label for="id_name">Naziv sobe</label>
+      {{ form.name }}
+      {{ form.pos_x }}{{ form.pos_y }}{{ form.width }}{{ form.height }}
+      <div id="drawStatus" class="small-note" style="margin-top:10px;">Sobe še nisi narisal. Povleci pravokotnik na zemljevidu desno.</div>
+      <button type="submit" class="btn alert" style="margin-top:14px;" id="saveBtn" disabled>Shrani sobo</button>
+    </form>
+
+    <div style="margin-top:28px;padding-top:16px;border-top:1px dashed var(--line);">
+      <p class="kicker">SOBE V TEM NADSTROPJU ({{ rooms|length }})</p>
+      <div class="searchlist">
+        {% for r in rooms %}
+        <div class="searchrow" style="cursor:default;">
+          <div><b>{{ r.name }}</b><div class="meta" id="room-meta-{{ r.pk }}" data-count="{{ r.equipment.count }}">{{ r.width }}×{{ r.height }} na ({{ r.pos_x }}, {{ r.pos_y }}) · {{ r.equipment.count }} opreme</div></div>
+          <form method="post" action="{% url 'soba_izbrisi' r.pk %}" onsubmit="return confirm('Izbrišem sobo {{ r.name }}?');">
+            {% csrf_token %}
+            <button type="submit" class="btn ghost small">Izbriši</button>
+          </form>
+        </div>
+        {% empty %}
+        <div class="empty">Še ni narisanih sob.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="kicker">ZEMLJEVID · KLIKNI IN POVLECI</p>
+    <div class="mapwrap">
+      <svg viewBox="0 0 900 460" width="100%" style="display:block;background:#fff;cursor:crosshair;" id="roomCanvas">
+        <rect x="10" y="10" width="880" height="440" fill="none" stroke="var(--line)" stroke-width="1"/>
+        {% for r in rooms %}
+        <g class="existing-room" data-id="{{ r.pk }}" data-move-url="{% url 'soba_premakni' r.pk %}" data-x="{{ r.pos_x }}" data-y="{{ r.pos_y }}" data-w="{{ r.width }}" data-h="{{ r.height }}" style="cursor:move;">
+          <rect class="room-rect" x="{{ r.pos_x }}" y="{{ r.pos_y }}" width="{{ r.width }}" height="{{ r.height }}" fill="#FAFAF7" stroke="var(--line)"/>
+          <text class="room-label" x="{{ r.pos_x|add:8 }}" y="{{ r.pos_y|add:18 }}" font-family="IBM Plex Mono, monospace" font-size="12" fill="#8A9498">{{ r.name }}</text>
+          <rect class="resize-handle" x="{{ r.pos_x|add:r.width|add:"-10" }}" y="{{ r.pos_y|add:r.height|add:"-10" }}" width="10" height="10" fill="#fff" stroke="var(--ink)" stroke-width="1.5" style="cursor:nwse-resize;"></rect>
+        </g>
+        {% endfor %}
+        <rect id="previewRect" x="0" y="0" width="0" height="0" fill="rgba(196,41,26,0.12)" stroke="var(--alert)" stroke-width="1.5" stroke-dasharray="4 3" style="display:none;pointer-events:none;"></rect>
+      </svg>
+    </div>
+    <p class="small-note">Nasvet: nariši sobe približno v enakem razmerju, kot je resnična stavba, da bo zemljevid na nadzorni plošči intuitiven. Obstoječo sobo lahko povlečeš na novo mesto, ali povlečeš majhen kvadratek v njenem spodnjem desnem kotu, da spremeniš velikost — oboje se shrani samodejno.</p>
+  </div>
+</div>
+
+<script>
+function getCookie(name){
+  var value = null;
+  document.cookie.split(';').forEach(function(part){
+    part = part.trim();
+    if(part.indexOf(name + '=') === 0){ value = decodeURIComponent(part.substring(name.length + 1)); }
+  });
+  return value;
+}
+
+function updateRoomMeta(id, x, y, w, h){
+  var el = document.getElementById('room-meta-' + id);
+  if(!el) return;
+  var count = el.getAttribute('data-count') || '0';
+  el.textContent = w + '×' + h + ' na (' + x + ', ' + y + ') · ' + count + ' opreme';
+}
+
+(function(){
+  var svg = document.getElementById('roomCanvas');
+  var preview = document.getElementById('previewRect');
+  var status = document.getElementById('drawStatus');
+  var saveBtn = document.getElementById('saveBtn');
+  var xI = document.getElementById('id_pos_x'), yI = document.getElementById('id_pos_y');
+  var wI = document.getElementById('id_width'), hI = document.getElementById('id_height');
+  var drawStart = null;
+  var moving = null;
+  var resizing = null;
+  var MIN_SIZE = 24;
+
+  function toSvgPoint(evt){
+    var pt = svg.createSVGPoint();
+    pt.x = evt.clientX; pt.y = evt.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  // --- Premikanje obstoječih sob ---
+  document.querySelectorAll('.existing-room').forEach(function(group){
+    group.addEventListener('mousedown', function(evt){
+      evt.stopPropagation();
+      var p = toSvgPoint(evt);
+      moving = {
+        group: group,
+        rect: group.querySelector('.room-rect'),
+        label: group.querySelector('.room-label'),
+        handle: group.querySelector('.resize-handle'),
+        startPointerX: p.x, startPointerY: p.y,
+        origX: parseFloat(group.getAttribute('data-x')),
+        origY: parseFloat(group.getAttribute('data-y')),
+        width: parseFloat(group.getAttribute('data-w')),
+        height: parseFloat(group.getAttribute('data-h')),
+      };
+    });
+
+    // --- Spreminjanje velikosti (vlečenje ročice v spodnjem desnem kotu) ---
+    var handle = group.querySelector('.resize-handle');
+    handle.addEventListener('mousedown', function(evt){
+      evt.stopPropagation();
+      var p = toSvgPoint(evt);
+      resizing = {
+        group: group,
+        rect: group.querySelector('.room-rect'),
+        handle: handle,
+        startPointerX: p.x, startPointerY: p.y,
+        origX: parseFloat(group.getAttribute('data-x')),
+        origY: parseFloat(group.getAttribute('data-y')),
+        origWidth: parseFloat(group.getAttribute('data-w')),
+        origHeight: parseFloat(group.getAttribute('data-h')),
+      };
+    });
+  });
+
+  window.addEventListener('mousemove', function(evt){
+    if(resizing){
+      var p = toSvgPoint(evt);
+      var dx = p.x - resizing.startPointerX, dy = p.y - resizing.startPointerY;
+      var newW = Math.max(MIN_SIZE, Math.min(resizing.origWidth + dx, 890 - resizing.origX));
+      var newH = Math.max(MIN_SIZE, Math.min(resizing.origHeight + dy, 450 - resizing.origY));
+      resizing.rect.setAttribute('width', newW);
+      resizing.rect.setAttribute('height', newH);
+      resizing.handle.setAttribute('x', resizing.origX + newW - 10);
+      resizing.handle.setAttribute('y', resizing.origY + newH - 10);
+      resizing._newW = newW; resizing._newH = newH;
+      return;
+    }
+    if(moving){
+      var p = toSvgPoint(evt);
+      var dx = p.x - moving.startPointerX, dy = p.y - moving.startPointerY;
+      var newX = Math.max(10, Math.min(moving.origX + dx, 890 - moving.width));
+      var newY = Math.max(10, Math.min(moving.origY + dy, 450 - moving.height));
+      moving.rect.setAttribute('x', newX);
+      moving.rect.setAttribute('y', newY);
+      moving.label.setAttribute('x', newX + 8);
+      moving.label.setAttribute('y', newY + 18);
+      moving.handle.setAttribute('x', newX + moving.width - 10);
+      moving.handle.setAttribute('y', newY + moving.height - 10);
+      moving._newX = newX; moving._newY = newY;
+      return;
+    }
+    if(drawStart){
+      var p2 = toSvgPoint(evt);
+      var x = Math.min(drawStart.x, p2.x), y = Math.min(drawStart.y, p2.y);
+      var w = Math.abs(p2.x - drawStart.x), h = Math.abs(p2.y - drawStart.y);
+      preview.setAttribute('x', x); preview.setAttribute('y', y);
+      preview.setAttribute('width', w); preview.setAttribute('height', h);
+    }
+  });
+
+  window.addEventListener('mouseup', function(){
+    if(resizing){
+      var url = resizing.group.getAttribute('data-move-url');
+      var id = resizing.group.getAttribute('data-id');
+      var newW = Math.round(resizing._newW !== undefined ? resizing._newW : resizing.origWidth);
+      var newH = Math.round(resizing._newH !== undefined ? resizing._newH : resizing.origHeight);
+      resizing.group.setAttribute('data-w', newW);
+      resizing.group.setAttribute('data-h', newH);
+      fetch(url, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': getCookie('csrftoken'),
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'pos_x=' + resizing.origX + '&pos_y=' + resizing.origY + '&width=' + newW + '&height=' + newH,
+      }).then(function(r){ return r.json(); }).then(function(data){
+        if(data && data.ok){ updateRoomMeta(id, data.pos_x, data.pos_y, data.width, data.height); }
+      }).catch(function(){ /* tiho spodleti, uporabnik lahko poskusi znova */ });
+      resizing = null;
+      return;
+    }
+    if(moving){
+      var id = moving.group.getAttribute('data-id');
+      var url = moving.group.getAttribute('data-move-url');
+      var newX = Math.round(moving._newX !== undefined ? moving._newX : moving.origX);
+      var newY = Math.round(moving._newY !== undefined ? moving._newY : moving.origY);
+      moving.group.setAttribute('data-x', newX);
+      moving.group.setAttribute('data-y', newY);
+      fetch(url, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': getCookie('csrftoken'),
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'pos_x=' + newX + '&pos_y=' + newY + '&width=' + moving.width + '&height=' + moving.height,
+      }).then(function(r){ return r.json(); }).then(function(data){
+        if(data && data.ok){ updateRoomMeta(id, data.pos_x, data.pos_y, data.width, data.height); }
+      }).catch(function(){ /* tiho spodleti, uporabnik lahko poskusi znova */ });
+      moving = null;
+      return;
+    }
+    if(!drawStart) return;
+    drawStart = null;
+    var w = parseFloat(preview.getAttribute('width'));
+    var h = parseFloat(preview.getAttribute('height'));
+    if(w < 24 || h < 24){
+      preview.style.display = 'none';
+      status.textContent = 'Sobica je premajhna — povleci malo večji pravokotnik.';
+      saveBtn.disabled = true;
+      return;
+    }
+    xI.value = Math.round(parseFloat(preview.getAttribute('x')));
+    yI.value = Math.round(parseFloat(preview.getAttribute('y')));
+    wI.value = Math.round(w);
+    hI.value = Math.round(h);
+    status.innerHTML = 'Narisano: <span class="mono">' + Math.round(w) + ' × ' + Math.round(h) + '</span>. Vnesi ime in shrani.';
+    saveBtn.disabled = false;
+    document.getElementById('id_name').focus();
+  });
+
+  // --- Risanje nove sobe (samo če klik ni na obstoječi sobi) ---
+  svg.addEventListener('mousedown', function(evt){
+    if(evt.target.closest('.existing-room')) return;
+    drawStart = toSvgPoint(evt);
+    preview.style.display = 'block';
+    preview.setAttribute('x', drawStart.x);
+    preview.setAttribute('y', drawStart.y);
+    preview.setAttribute('width', 0);
+    preview.setAttribute('height', 0);
+  });
+})();
+</script>
+{% endblock %}
